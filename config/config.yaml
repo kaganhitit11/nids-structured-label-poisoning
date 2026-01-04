@@ -1,0 +1,270 @@
+# NIDS Structured Label Poisoning Configuration
+
+# Dataset configurations
+datasets:
+  unsw_nb15:
+    name: "UNSW-NB15"
+    url: "https://research.unsw.edu.au/projects/unsw-nb15-dataset"
+    files:
+      - "UNSW-NB15_1.csv"
+      - "UNSW-NB15_2.csv"
+      - "UNSW-NB15_3.csv"
+      - "UNSW-NB15_4.csv"
+    features_url: "https://research.unsw.edu.au/projects/unsw-nb15-dataset"
+    num_classes: 10  # 9 attack types + 1 benign
+    attack_categories:
+      - "Normal"
+      - "Fuzzers"
+      - "Analysis"
+      - "Backdoors"
+      - "DoS"
+      - "Exploits"
+      - "Generic"
+      - "Reconnaissance"
+      - "Shellcode"
+      - "Worms"
+    
+  cicids2017:
+    name: "CIC-IDS2017"
+    url: "https://www.unb.ca/cic/datasets/ids-2017.html"
+    files:
+      - "Monday-WorkingHours.pcap_ISCX.csv"
+      - "Tuesday-WorkingHours.pcap_ISCX.csv"
+      - "Wednesday-workingHours.pcap_ISCX.csv"
+      - "Thursday-WorkingHours-Morning-WebAttacks.pcap_ISCX.csv"
+      - "Thursday-WorkingHours-Afternoon-Infilteration.pcap_ISCX.csv"
+      - "Friday-WorkingHours-Morning.pcap_ISCX.csv"
+      - "Friday-WorkingHours-Afternoon-PortScan.pcap_ISCX.csv"
+      - "Friday-WorkingHours-Afternoon-DDos.pcap_ISCX.csv"
+    num_classes: 15
+    attack_categories:
+      - "BENIGN"
+      - "FTP-Patator"
+      - "SSH-Patator"
+      - "DoS slowloris"
+      - "DoS Slowhttptest"
+      - "DoS Hulk"
+      - "DoS GoldenEye"
+      - "Heartbleed"
+      - "Web Attack – Brute Force"
+      - "Web Attack – XSS"
+      - "Web Attack – Sql Injection"
+      - "Infiltration"
+      - "Bot"
+      - "PortScan"
+      - "DDoS"
+    
+  lycos_ids2017:
+    name: "LYCOS-IDS2017"
+    description: "CIC-IDS2017 re-extracted and corrected flows (LycosFluid)"
+    url: "https://www.kaggle.com/datasets/cicdataset/lycos-ids2017"
+    num_classes: 15
+    
+  cupid:
+    name: "CUPID"
+    description: "Small testbed, professional profiling (scripted + humans)"
+    url: ""  # Add URL when available
+    num_classes: 2  # Benign vs. attack (binary labels)
+    
+  gtcs:
+    name: "GTCS"
+    description: "Weak logs (virtual topology), CICFlowMeter features, benign via Ostinato"
+    url: ""  # Add URL when available
+    num_classes: 5  # Based on proposal
+
+# Poisoning configurations
+poisoning:
+  strategies:
+    - class_flipping
+    - feature_targeted
+    - influence_aware
+    - disagreement_based
+    - temporal_window
+    - graph_localized
+  
+  rates: [0.05, 0.10, 0.20]  # 5%, 10%, 20%
+  
+  class_flipping:
+    target_class: null  # Will be set dynamically (largest attack class → benign)
+    flip_to_class: 0  # Benign class
+  
+  feature_targeted:
+    protocols: ["TCP", "UDP"]
+    port_ranges: [[20, 80], [443, 443], [8080, 8080]]
+    duration_threshold: 10.0  # seconds
+  
+  influence_aware:
+    baseline_model: "rf"  # Train baseline RF to identify high-loss samples
+    loss_percentile: 90  # Flip top 10% highest loss samples
+  
+  disagreement_based:
+    model_1: "rf"
+    model_2: "mlp"
+    disagreement_threshold: 0.5
+  
+  temporal_window:
+    window_size: 1000  # Number of flows in contiguous window
+    num_windows: 5  # Number of windows to poison
+  
+  graph_localized:
+    num_nodes_to_poison: 10
+    flows_per_node: 50
+
+# Model configurations
+models:
+  lr:
+    name: "Logistic Regression"
+    params:
+      max_iter: 1000
+      random_state: 42
+      n_jobs: -1
+  
+  rf:
+    name: "Random Forest"
+    params:
+      n_estimators: 100
+      max_depth: 20
+      random_state: 42
+      n_jobs: -1
+  
+  mlp:
+    name: "Multi-Layer Perceptron"
+    params:
+      hidden_layers: [256, 128, 64]
+      dropout: 0.3
+      learning_rate: 0.001
+      batch_size: 256
+      epochs: 50
+      early_stopping: true
+      patience: 10
+  
+  cnn1d:
+    name: "1D-CNN"
+    params:
+      conv_layers:
+        - filters: 64
+          kernel_size: 3
+          activation: "relu"
+        - filters: 128
+          kernel_size: 3
+          activation: "relu"
+        - filters: 256
+          kernel_size: 3
+          activation: "relu"
+      pool_size: 2
+      dense_layers: [128, 64]
+      dropout: 0.3
+      learning_rate: 0.001
+      batch_size: 256
+      epochs: 50
+  
+  tab_transformer:
+    name: "TabTransformer"
+    params:
+      dim: 32
+      depth: 6
+      heads: 8
+      attn_dropout: 0.1
+      ff_dropout: 0.1
+      mlp_hidden_mults: [4, 2]
+      learning_rate: 0.0001
+      batch_size: 256
+      epochs: 50
+  
+  tcn:
+    name: "Temporal Convolutional Network"
+    params:
+      num_channels: [64, 128, 256]
+      kernel_size: 3
+      dropout: 0.2
+      learning_rate: 0.001
+      batch_size: 256
+      epochs: 50
+
+# Defense configurations
+defenses:
+  poison_filtering:
+    confidence_threshold: 0.3  # Remove samples with confidence < 0.3
+    disagreement_threshold: 0.5
+    loss_percentile: 95  # Remove top 5% high-loss samples
+  
+  reweighting:
+    weighting_scheme: "loss_based"  # or "validation_based"
+    min_weight: 0.1
+    max_weight: 1.0
+  
+  composite_suspiciousness:
+    loss_weight: 0.4
+    confidence_weight: 0.3
+    disagreement_weight: 0.3
+    filtering_percentile: 90  # Remove top 10% suspicious samples
+
+# Training configurations
+training:
+  test_size: 0.2
+  val_size: 0.1
+  random_state: 42
+  stratify: true
+  
+  # Early stopping
+  early_stopping:
+    enabled: true
+    patience: 10
+    min_delta: 0.001
+  
+  # Checkpointing
+  checkpointing:
+    enabled: true
+    save_best_only: true
+    monitor: "val_f1_macro"
+  
+  # Logging
+  logging:
+    tensorboard: true
+    wandb: false
+    log_interval: 100
+
+# Evaluation configurations
+evaluation:
+  metrics:
+    - accuracy
+    - precision_macro
+    - recall_macro
+    - f1_macro
+    - precision_per_class
+    - recall_per_class
+    - f1_per_class
+    - confusion_matrix
+  
+  plots:
+    - degradation_curves
+    - confusion_matrix_heatmap
+    - roc_curves
+    - precision_recall_curves
+    - loss_curves
+  
+  cross_dataset_analysis: true
+
+# Experiment orchestration
+experiment:
+  parallel: true
+  num_workers: 4
+  gpu_ids: [0]  # List of GPU IDs to use
+  seed: 42
+  
+  # Run subsets for testing
+  quick_test:
+    enabled: false
+    datasets: ["unsw_nb15"]
+    strategies: ["class_flipping"]
+    rates: [0.10]
+    models: ["rf"]
+
+# Paths
+paths:
+  data_raw: "data/raw"
+  data_processed: "data/processed"
+  data_poisoned: "data/poisoned"
+  models: "models/checkpoints"
+  results: "results"
+  logs: "results/logs"
